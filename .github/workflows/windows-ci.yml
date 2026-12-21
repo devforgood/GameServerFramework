@@ -1,0 +1,58 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: MSVC x64 Debug / Build + Tests
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        shell: pwsh
+        run: nuget restore .\GameServerFramework.sln -NonInteractive -Verbosity quiet
+
+      - name: Build Game and UnitTest
+        shell: pwsh
+        run: .\scripts\ci\build.ps1 -Configuration Debug -Platform x64
+
+      - name: Run unit tests
+        shell: pwsh
+        run: .\scripts\ci\test.ps1
+
+      - name: Run server startup smoke test
+        shell: pwsh
+        run: .\scripts\ci\smoke-test.ps1
+
+      - name: Upload test reports and server logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-ci-reports
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
